@@ -1,0 +1,59 @@
+{
+  "defaultUrl": "https://www.google.com",
+  "allowedDomains": [
+    "google.com",
+    "youtube.com",
+    "github.com",
+    "stackoverflow.com",
+    "wikipedia.org",
+    "reddit.com",
+    "twitter.com",
+    "facebook.com",
+    "instagram.com",
+    "linkedin.com"
+  ],
+  "cacheEnabled": true,
+  "cacheMaxAge": 7,
+  "notificationsEnabled": true,
+  "offlineMode": true,
+  "performanceMonitoring": true,
+  "userAgent": "AdvancedWebViewApp/1.0.0 (Mobile; Flutter)",
+  "javascriptEnabled": true,
+  "domStorageEnabled": true,
+  "databaseEnabled": true,
+  "allowFileAccess": true,
+  "allowContentAccess": true,
+  "mediaPlaybackRequiresUserGesture": false,
+  "webSecurity": true,
+  "mixedContentMode": 0,
+  "cacheMode": 0,
+  "timeout": 30000,
+  "retryAttempts": 3,
+  "preloadResources": [],
+  "performanceSettings": {
+    "enableHardwareAcceleration": true,
+    "enableWebGL": true,
+    "enableWebRTC": true,
+    "enableGeolocation": true,
+    "enableCamera": false,
+    "enableMicrophone": false,
+    "maxConcurrentDownloads": 6,
+    "maxCacheSize": 100,
+    "preloadThreshold": 0.8
+  },
+  "notificationSettings": {
+    "enablePushNotifications": true,
+    "enableLocalNotifications": true,
+    "notificationSound": true,
+    "notificationVibration": true,
+    "notificationLED": true
+  },
+  "uiSettings": {
+    "showProgressBar": true,
+    "showUrlBar": true,
+    "showNavigationButtons": true,
+    "enablePullToRefresh": true,
+    "enableSwipeNavigation": true,
+    "theme": "light"
+  }
+}

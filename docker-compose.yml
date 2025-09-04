@@ -1,0 +1,382 @@
+version: '3.8'
+
+services:
+  # ===========================================
+  # PUSH NOTIFICATIONS
+  # ===========================================
+  
+  # Gotify - Simple push notification server
+  gotify:
+    image: gotify/server:2.0.23
+    container_name: gotify-server
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    environment:
+      - GOTIFY_DEFAULTUSER_PASS=admin123
+      - GOTIFY_DATABASE_DRIVER=sqlite3
+      - GOTIFY_DATABASE_CONNECTION=/etc/gotify/db/gotify.db
+    volumes:
+      - gotify_data:/etc/gotify
+    networks:
+      - firebase_replacement
+
+  # UniPush - Self-hosted FCM alternative
+  unipush:
+    image: unipush/unipush:latest
+    container_name: unipush-server
+    restart: unless-stopped
+    ports:
+      - "8081:8080"
+    environment:
+      - UNIPUSH_DATABASE_URL=postgresql://unipush:unipush123@postgres:5432/unipush
+      - UNIPUSH_REDIS_URL=redis://redis:6379
+      - UNIPUSH_JWT_SECRET=your-super-secret-jwt-key-change-this
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - firebase_replacement
+
+  # ===========================================
+  # ANALYTICS & MONITORING
+  # ===========================================
+  
+  # Plausible Analytics - Privacy-focused analytics
+  plausible:
+    image: plausible/analytics:latest
+    container_name: plausible-analytics
+    restart: unless-stopped
+    ports:
+      - "8083:8000"
+    environment:
+      - BASE_URL=http://localhost:8083
+      - SECRET_KEY_BASE=your-secret-key-base-64-chars-long
+      - DATABASE_URL=postgresql://plausible:plausible123@postgres:5432/plausible
+      - REDIS_URL=redis://redis:6379
+      - DISABLE_REGISTRATION=true
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - firebase_replacement
+
+  # Grafana - Monitoring and dashboards
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana-monitoring
+    restart: unless-stopped
+    ports:
+      - "8084:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+      - GF_DATABASE_TYPE=postgres
+      - GF_DATABASE_HOST=postgres:5432
+      - GF_DATABASE_NAME=grafana
+      - GF_DATABASE_USER=grafana
+      - GF_DATABASE_PASSWORD=grafana123
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - postgres
+    networks:
+      - firebase_replacement
+
+  # Prometheus - Metrics collection
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus-metrics
+    restart: unless-stopped
+    ports:
+      - "8085:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+    networks:
+      - firebase_replacement
+
+  # ===========================================
+  # CRASH REPORTING & LOGGING
+  # ===========================================
+  
+  # Sentry - Crash reporting and error tracking
+  sentry:
+    image: sentry:latest
+    container_name: sentry-crash-reporting
+    restart: unless-stopped
+    ports:
+      - "8086:9000"
+    environment:
+      - SENTRY_SECRET_KEY=your-sentry-secret-key
+      - SENTRY_POSTGRES_HOST=postgres
+      - SENTRY_POSTGRES_PORT=5432
+      - SENTRY_DB_NAME=sentry
+      - SENTRY_DB_USER=sentry
+      - SENTRY_DB_PASSWORD=sentry123
+      - SENTRY_REDIS_HOST=redis
+      - SENTRY_REDIS_PORT=6379
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - firebase_replacement
+
+  # ELK Stack for logging
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: elasticsearch-logs
+    restart: unless-stopped
+    ports:
+      - "8087:9200"
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - firebase_replacement
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.11.0
+    container_name: logstash-logs
+    restart: unless-stopped
+    ports:
+      - "8088:5044"
+    volumes:
+      - ./logging/logstash.conf:/usr/share/logstash/pipeline/logstash.conf
+    depends_on:
+      - elasticsearch
+    networks:
+      - firebase_replacement
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.11.0
+    container_name: kibana-logs
+    restart: unless-stopped
+    ports:
+      - "8089:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    depends_on:
+      - elasticsearch
+    networks:
+      - firebase_replacement
+
+  # ===========================================
+  # AUTHENTICATION & USER MANAGEMENT
+  # ===========================================
+  
+  # Supabase Auth (self-hosted)
+  supabase-auth:
+    image: supabase/gotrue:latest
+    container_name: supabase-auth
+    restart: unless-stopped
+    ports:
+      - "8090:9999"
+    environment:
+      - GOTRUE_API_HOST=0.0.0.0
+      - GOTRUE_API_PORT=9999
+      - GOTRUE_DB_DRIVER=postgres
+      - GOTRUE_DB_DATABASE_URL=postgresql://supabase:supabase123@postgres:5432/supabase
+      - GOTRUE_SITE_URL=http://localhost:8090
+      - GOTRUE_JWT_SECRET=your-jwt-secret-key
+      - GOTRUE_JWT_EXP=3600
+    depends_on:
+      - postgres
+    networks:
+      - firebase_replacement
+
+  # Keycloak - Identity and access management
+  keycloak:
+    image: quay.io/keycloak/keycloak:latest
+    container_name: keycloak-auth
+    restart: unless-stopped
+    ports:
+      - "8091:8080"
+    environment:
+      - KEYCLOAK_ADMIN=admin
+      - KEYCLOAK_ADMIN_PASSWORD=admin123
+      - KC_DB=postgres
+      - KC_DB_URL=jdbc:postgresql://postgres:5432/keycloak
+      - KC_DB_USERNAME=keycloak
+      - KC_DB_PASSWORD=keycloak123
+    depends_on:
+      - postgres
+    networks:
+      - firebase_replacement
+
+  # ===========================================
+  # DATABASE & STORAGE
+  # ===========================================
+  
+  # PostgreSQL - Main database
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres-db
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_MULTIPLE_DATABASES=unipush,plausible,grafana,sentry,supabase,keycloak,app_analytics
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres123
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init-multiple-databases.sh:/docker-entrypoint-initdb.d/init-multiple-databases.sh
+    networks:
+      - firebase_replacement
+
+  # Redis - Caching and sessions
+  redis:
+    image: redis:7-alpine
+    container_name: redis-cache
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - firebase_replacement
+
+  # MinIO - S3-compatible object storage
+  minio:
+    image: minio/minio:latest
+    container_name: minio-storage
+    restart: unless-stopped
+    ports:
+      - "8092:9000"
+      - "8093:9001"
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin123
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - firebase_replacement
+
+  # ===========================================
+  # REAL-TIME & MESSAGING
+  # ===========================================
+  
+  # Socket.IO - Real-time communication
+  socketio:
+    build: ./socketio-server
+    container_name: socketio-realtime
+    restart: unless-stopped
+    ports:
+      - "8094:3000"
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - DATABASE_URL=postgresql://postgres:postgres123@postgres:5432/app_analytics
+    depends_on:
+      - redis
+      - postgres
+    networks:
+      - firebase_replacement
+
+  # ===========================================
+  # CONFIGURATION & API GATEWAY
+  # ===========================================
+  
+  # Kong - API Gateway
+  kong:
+    image: kong:latest
+    container_name: kong-gateway
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+      - "8443:8443"
+      - "8001:8001"
+      - "8444:8444"
+    environment:
+      - KONG_DATABASE=postgres
+      - KONG_PG_HOST=postgres
+      - KONG_PG_PORT=5432
+      - KONG_PG_DATABASE=kong
+      - KONG_PG_USER=kong
+      - KONG_PG_PASSWORD=kong123
+      - KONG_PROXY_ACCESS_LOG=/dev/stdout
+      - KONG_ADMIN_ACCESS_LOG=/dev/stdout
+      - KONG_PROXY_ERROR_LOG=/dev/stderr
+      - KONG_ADMIN_ERROR_LOG=/dev/stderr
+      - KONG_ADMIN_LISTEN=0.0.0.0:8001
+    depends_on:
+      - postgres
+    networks:
+      - firebase_replacement
+
+  # Nginx - Reverse proxy and load balancer
+  nginx:
+    image: nginx:alpine
+    container_name: nginx-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx/ssl:/etc/nginx/ssl
+    depends_on:
+      - gotify
+      - unipush
+      - plausible
+      - grafana
+      - sentry
+      - kibana
+      - supabase-auth
+      - keycloak
+      - minio
+      - socketio
+      - kong
+    networks:
+      - firebase_replacement
+
+  # ===========================================
+  # CUSTOM SERVICES
+  # ===========================================
+  
+  # Custom API server
+  api-server:
+    build: ./api-server
+    container_name: custom-api-server
+    restart: unless-stopped
+    ports:
+      - "8095:3000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres123@postgres:5432/app_analytics
+      - REDIS_URL=redis://redis:6379
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=minioadmin
+      - MINIO_SECRET_KEY=minioadmin123
+      - SENTRY_DSN=http://sentry:9000/api/1/store/
+      - GOTIFY_URL=http://gotify:80
+      - UNIPUSH_URL=http://unipush:8080
+    depends_on:
+      - postgres
+      - redis
+      - minio
+      - sentry
+      - gotify
+      - unipush
+    networks:
+      - firebase_replacement
+
+volumes:
+  gotify_data:
+  postgres_data:
+  redis_data:
+  grafana_data:
+  prometheus_data:
+  elasticsearch_data:
+  minio_data:
+
+networks:
+  firebase_replacement:
+    driver: bridge
